@@ -3,6 +3,7 @@ import { getPool } from '../../db/pool.js';
 import { getClientTimeZone, getClientTimeZoneParam, getLocalDateExpr } from '../../lib/clientTimeZone.js';
 import { logger } from '../../lib/logger.js';
 import { computeSessionStats, parseExercises } from '../../lib/workoutStats.js';
+import { autoCloseStaleSessions } from '../../lib/sessionLifecycle.js';
 import { mapSession } from './sessionMappers.js';
 
 export const historyRouter = Router();
@@ -30,6 +31,7 @@ historyRouter.get('/calendar', async (req, res) => {
   log.debug({ userId, from, to }, 'Fetching history calendar');
   try {
     const pool = getPool()!;
+    await autoCloseStaleSessions(pool, userId);
     const timeZone = getClientTimeZone(req);
     const workoutDayExpr = getLocalDateExpr('COALESCE(ended_at, started_at)', timeZone, 4);
     const workoutFilterDayExpr = getLocalDateExpr('ended_at', timeZone, 4);
@@ -108,6 +110,7 @@ historyRouter.get('/day', async (req, res) => {
   log.debug({ userId, date }, 'Fetching history day detail');
   try {
     const pool = getPool()!;
+    await autoCloseStaleSessions(pool, userId);
     const timeZone = getClientTimeZone(req);
     const workoutDayExpr = getLocalDateExpr('ended_at', timeZone, 3);
     const mealDayExpr = getLocalDateExpr('created_at', timeZone, 3);

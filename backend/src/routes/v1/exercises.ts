@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { getPool } from '../../db/pool.js';
 import { logger } from '../../lib/logger.js';
+import { autoCloseStaleSessions } from '../../lib/sessionLifecycle.js';
 
 const log = logger.child({ module: 'exercises' });
 
@@ -12,6 +13,7 @@ async function loadActiveSessionExercises(
   pool: ReturnType<typeof getPool>,
   userId: number,
 ): Promise<{ sessionId: string; exercises: ExerciseEntry[] } | null> {
+  await autoCloseStaleSessions(pool!, userId);
   const r = await pool!.query<{ id: string; exercises: unknown }>(
     `SELECT id, exercises FROM workout_session
      WHERE user_id = $1 AND ended_at IS NULL

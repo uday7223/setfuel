@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { getClientTimeZone, getClientTimeZoneParam, getLocalDateExpr } from '../../lib/clientTimeZone.js';
 import { getPool } from '../../db/pool.js';
 import { logger } from '../../lib/logger.js';
+import { autoCloseStaleSessions } from '../../lib/sessionLifecycle.js';
 
 export const userRouter = Router();
 
@@ -42,6 +43,7 @@ userRouter.get('/dashboard-summary', async (req, res) => {
   log.debug({ userId }, 'Fetching dashboard summary');
   try {
     const pool = getPool()!;
+    await autoCloseStaleSessions(pool, userId);
     const timeZone = getClientTimeZone(req);
     const mealDayExpr = getLocalDateExpr('created_at', timeZone, 2);
     const todayExpr = getLocalDateExpr('now()', timeZone, 2);
