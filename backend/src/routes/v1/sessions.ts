@@ -4,6 +4,11 @@ import { getPool } from '../../db/pool.js';
 import { getClientTimeZone, getClientTimeZoneParam, getLocalDateExpr } from '../../lib/clientTimeZone.js';
 import { logger } from '../../lib/logger.js';
 import { computeSessionStats, parseExercises, type ExerciseEntry } from '../../lib/workoutStats.js';
+import {
+  AUTO_END_DURATION_HOURS,
+  STALE_SESSION_HOURS,
+  autoCloseStaleSessions,
+} from '../../lib/sessionLifecycle.js';
 import { mapSession } from './sessionMappers.js';
 
 const log = logger.child({ module: 'sessions' });
@@ -26,6 +31,7 @@ sessionsRouter.get('/', async (req, res) => {
   log.debug({ userId, from, to }, 'Listing workout sessions');
   try {
     const pool = getPool()!;
+    await autoCloseStaleSessions(pool, userId);
     const timeZone = getClientTimeZone(req);
     const workoutDayExpr = getLocalDateExpr('ended_at', timeZone, 4);
     const r = await pool.query<{
@@ -62,6 +68,7 @@ sessionsRouter.get('/active', async (_req, res) => {
   log.debug({ userId }, 'Fetching active session');
   try {
     const pool = getPool()!;
+    await autoCloseStaleSessions(pool, userId);
     const r = await pool.query(
       `SELECT id, started_at, ended_at, exercises
        FROM workout_session
@@ -89,7 +96,10 @@ sessionsRouter.post('/', async (_req, res) => {
   try {
     const pool = getPool()!;
 
-    // Close any lingering open session
+    // Auto-close any abandoned sessions with a capped end time first
+    await autoCloseStaleSessions(pool, userId);
+
+    // Close any recent lingering open session
     const closed = await pool.query(
       `UPDATE workout_session SET ended_at = now()
        WHERE user_id = $1 AND ended_at IS NULL
@@ -123,10 +133,14 @@ sessionsRouter.post('/:id/end', async (req, res) => {
     const pool = getPool()!;
     const r = await pool.query(
       `UPDATE workout_session
-       SET ended_at = now()
+       SET ended_at = CASE
+         WHEN started_at <= now() - make_interval(hours => $3)
+           THEN LEAST(now(), started_at + make_interval(hours => $4))
+         ELSE now()
+       END
        WHERE id = $1 AND user_id = $2 AND ended_at IS NULL
        RETURNING id, started_at, ended_at, exercises`,
-      [id, userId],
+      [id, userId, STALE_SESSION_HOURS, AUTO_END_DURATION_HOURS],
     );
     const row = r.rows[0];
     if (!row) {

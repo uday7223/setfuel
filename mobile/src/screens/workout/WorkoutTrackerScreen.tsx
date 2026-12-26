@@ -129,6 +129,27 @@ function routineDurationMin(index: number) {
   return 55 + ((index * 37) % 20);
 }
 
+/** Auto-complete open sessions left running past this threshold (matches backend). */
+const STALE_SESSION_HOURS = 6;
+const STALE_SESSION_MS = STALE_SESSION_HOURS * 60 * 60 * 1000;
+/** Gently highlight the elapsed badge after this many hours. */
+const SESSION_WARN_HOURS = 2;
+
+function isSessionStale(startedAtIso: string, nowMs = Date.now()): boolean {
+  const startMs = new Date(startedAtIso).getTime();
+  return Number.isFinite(startMs) && nowMs - startMs >= STALE_SESSION_MS;
+}
+
+function formatElapsedDuration(startedAtIso: string, nowMs: number): string {
+  const startMs = new Date(startedAtIso).getTime();
+  if (!Number.isFinite(startMs)) return '0m';
+  const totalMin = Math.max(0, Math.floor((nowMs - startMs) / 60_000));
+  const hours = Math.floor(totalMin / 60);
+  const mins = totalMin % 60;
+  if (hours === 0) return `${mins}m`;
+  return `${hours}h ${String(mins).padStart(2, '0')}m`;
+}
+
 /** Left-edge accent: cyan, lavender, sky — matches Stitch program cards. */
 const PROGRAM_CARD_GRADIENTS: readonly [readonly [string, string, string], readonly [string, string, string], readonly [string, string, string]] = [
   ['#8ec5ff', '#38bdf8', 'rgba(56, 189, 248, 0.08)'],
@@ -244,6 +265,8 @@ export function WorkoutTrackerScreen() {
   const [profileModalVisible, setProfileModalVisible] = useState(false);
 
   const [sessionStarted, setSessionStarted] = useState(false);
+  const [sessionStartedAt, setSessionStartedAt] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [exercises, setExercises] = useState<ExerciseEntry[]>([]);
   const [exerciseModalOpen, setExerciseModalOpen] = useState(false);
   const [newExerciseName, setNewExerciseName] = useState('');
@@ -348,7 +371,22 @@ export function WorkoutTrackerScreen() {
       try {
         const active = await workoutService.getActiveSession();
         if (cancelled || !active || active.endedAt) return;
+        if (isSessionStale(active.startedAt)) {
+          await workoutService.endSession().catch(() => {});
+          if (!cancelled) {
+            setSessionStarted(false);
+            setSessionStartedAt(null);
+            setExercises([]);
+            Alert.alert(
+              'Previous session auto-completed',
+              `Your workout left open for over ${STALE_SESSION_HOURS} hours was automatically finished so your history stays accurate.`,
+            );
+          }
+          return;
+        }
         setSessionStarted(true);
+        setSessionStartedAt(active.startedAt);
+        setNowMs(Date.now());
         setExercises(Array.isArray(active.exercises) ? active.exercises : []);
       } catch {
         /* non-fatal */
@@ -394,8 +432,10 @@ export function WorkoutTrackerScreen() {
   const startWorkout = useCallback(async (): Promise<boolean> => {
     if (isApiMode) {
       try {
-        await workoutService.startSession();
+        const created = await workoutService.startSession();
         setSessionStarted(true);
+        setSessionStartedAt(created.startedAt);
+        setNowMs(Date.now());
         resetProgramSessionState();
         return true;
       } catch (e) {
@@ -408,7 +448,10 @@ export function WorkoutTrackerScreen() {
         return false;
       }
     }
+    const created = await workoutService.startSession();
     setSessionStarted(true);
+    setSessionStartedAt(created.startedAt);
+    setNowMs(Date.now());
     resetProgramSessionState();
     return true;
   }, [isApiMode, resetProgramSessionState]);
@@ -420,11 +463,32 @@ export function WorkoutTrackerScreen() {
       } catch {
         /* still leave the session UI */
       }
+    } else {
+      await workoutService.endSession();
     }
     setSessionStarted(false);
+    setSessionStartedAt(null);
     resetProgramSessionState();
     return true;
   }, [isApiMode, resetProgramSessionState]);
+
+  /** Tick elapsed timer and auto-complete a session that crosses the stale threshold. */
+  useEffect(() => {
+    if (!sessionStarted || !sessionStartedAt) return;
+    const check = () => {
+      const current = Date.now();
+      setNowMs(current);
+      if (isSessionStale(sessionStartedAt, current)) {
+        void endWorkoutSession();
+        const title = 'Session auto-completed';
+        const body = `Your workout was left open for over ${STALE_SESSION_HOURS} hours and was automatically finished.`;
+        if (Platform.OS === 'web') globalThis.alert?.(`${title}\n\n${body}`);
+        else Alert.alert(title, body);
+      }
+    };
+    const timer = setInterval(check, 30_000);
+    return () => clearInterval(timer);
+  }, [endWorkoutSession, sessionStarted, sessionStartedAt]);
 
   const requestStartWorkout = useCallback(
     (routine?: PersonalRoutine) => {
@@ -1196,6 +1260,43 @@ export function WorkoutTrackerScreen() {
                   <View style={styles.activeTitleRow}>
                     <PulseDot color={d.primary} />
                     <Text style={[styles.activeTitle, { color: d.onSurface }]}>Active session</Text>
+                    {sessionStartedAt ? (
+                      (() => {
+                        const startMs = new Date(sessionStartedAt).getTime();
+                        const isLong =
+                          Number.isFinite(startMs) &&
+                          nowMs - startMs >= SESSION_WARN_HOURS * 60 * 60 * 1000;
+                        return (
+                          <View
+                            style={[
+                              styles.elapsedBadge,
+                              {
+                                backgroundColor: isLong
+                                  ? 'rgba(251, 191, 36, 0.16)'
+                                  : d.surfaceContainerHighest,
+                                borderColor: isLong
+                                  ? 'rgba(251, 191, 36, 0.45)'
+                                  : d.outlineGhost15,
+                              },
+                            ]}
+                          >
+                            <Ionicons
+                              name="time-outline"
+                              size={12}
+                              color={isLong ? '#fbbf24' : d.secondary}
+                            />
+                            <Text
+                              style={[
+                                styles.elapsedBadgeText,
+                                { color: isLong ? '#fbbf24' : d.secondary },
+                              ]}
+                            >
+                              {formatElapsedDuration(sessionStartedAt, nowMs)}
+                            </Text>
+                          </View>
+                        );
+                      })()
+                    ) : null}
                   </View>
                   <Pressable
                     onPress={requestEndWorkout}
@@ -2011,6 +2112,19 @@ const styles = StyleSheet.create({
   },
   activeTitle: {
     fontSize: 20,
+    fontWeight: '600',
+  },
+  elapsedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  elapsedBadgeText: {
+    fontSize: 12,
     fontWeight: '600',
   },
   endSessionBtn: {
