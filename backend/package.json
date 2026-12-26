@@ -8,6 +8,7 @@
     "build": "tsc",
     "start": "node dist/app.js",
     "db:migrate": "node --env-file=.env --import tsx src/scripts/runMigrations.ts",
+    "db:seed:exercises": "node --env-file=.env --import tsx src/scripts/seedExercises.ts",
     "db:sql": "node --env-file=.env --import tsx src/scripts/runSql.ts"
   },
   "dependencies": {
