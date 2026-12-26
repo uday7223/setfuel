@@ -37,6 +37,30 @@ Copy this section for each new version:
 
 ---
 
+## [Unreleased] - 2026-12-27
+
+### Added
+- **Exercise Catalog (Option A — Postgres + CDN media + local fallback)**
+  - `backend/data/exercises.en.json`: all 1,324 exercises from `hasaneyldrm/exercises-dataset`, stripped to English-only (`17.4 MB → 1.07 MB`).
+  - `backend/sql/004_exercise_catalog.sql`: `exercise_catalog` table with indexes on `LOWER(name)`, `body_part`, `equipment`, and `target_muscle`.
+  - `backend/src/scripts/seedExercises.ts`: idempotent seed script (`npm --prefix backend run db:seed:exercises`).
+  - `backend/src/routes/v1/exerciseCatalog.ts`: public `GET /v1/exercise-catalog`, `/filters`, and `/:id` endpoints with `Cache-Control` headers and configurable `EXERCISE_MEDIA_BASE_URL`.
+  - `mobile/src/services/exerciseCatalogService.ts` + curated 47-exercise `exercisesCatalogFallback.json` (`50.4 KB`) for `USE_LOCAL=true` / offline use.
+  - `mobile/src/components/workout/ExercisePickerModal.tsx` & `ExerciseDetailModal.tsx` powered by `expo-image` (`~3.0.11`) for cached thumbnails and animated GIFs + step-by-step instructions.
+  - Optional `catalogId` support on `ExerciseEntry` and `POST /v1/sessions/:id/exercises`.
+
+### Changed
+- **Refreshed default routines (`mobile/src/data/personalRoutines.ts`)** — replaced old free-text routines with a clean 6-day split (**Chest, Back, Shoulders, Arms, Legs, Core**) where all 40 exercise mappings link 1-to-1 to verified catalog IDs.
+- **Workout screen (`WorkoutTrackerScreen.tsx`)** — upgraded the Add Exercise modal to `ExercisePickerModal` and added an info icon on active exercise cards to view animated GIF + instructions.
+
+### Rollout / Next-build checklist
+- On production (**Neon**), run `npm --prefix backend run db:migrate && npm --prefix backend run db:seed:exercises` and **redeploy Render**.
+- Optionally upload `images/` and `videos/` to **Cloudflare R2** and set `EXERCISE_MEDIA_BASE_URL` in Render's env vars.
+- In the mobile app, tap **Use sample programs instead** (or reset programs) to load the refreshed 6-day split.
+- **Native rebuild required:** installing `expo-image` adds a native module, so rebuild your dev client / EAS APK (`npx expo run:android` or `npm run build:android:preview`) when running outside Expo Go.
+
+---
+
 ## [1.2.2] - 2026-05-27
 
 ### Build metadata

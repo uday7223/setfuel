@@ -33,6 +33,7 @@ One-off SQL file: `npm run db:sql -- sql/custom.sql`
 | `npm run build` | Compile to `dist/` |
 | `npm start` | Run `dist/app.js` |
 | `npm run db:migrate` | Apply all `sql/*.sql` in order |
+| `npm run db:seed:exercises` | Idempotently seed `exercise_catalog` from `data/exercises.en.json` (1,324 English exercises) |
 | `npm run db:sql -- <file>` | Run a single `.sql` file |
 
 ## HTTP
@@ -44,6 +45,9 @@ One-off SQL file: `npm run db:sql -- sql/custom.sql`
 | `GET` | `/health` | Liveness |
 | `GET` | `/health/db` | DB ping |
 | `GET` | `/v1` | Route index (no DB user required) |
+| `GET` | `/v1/exercise-catalog` | Search/filter global catalog (`?q=&bodyPart=&equipment=&limit=&offset=`) |
+| `GET` | `/v1/exercise-catalog/filters` | Distinct `bodyParts` and `equipment` values for filter chips |
+| `GET` | `/v1/exercise-catalog/:id` | Single catalog exercise with instructions + media URLs |
 | | **Authenticated as first `app_user`** | |
 | `GET` | `/v1/user/profile` | |
 | `GET` | `/v1/user/dashboard-summary` | Home-style aggregates |
@@ -54,7 +58,7 @@ One-off SQL file: `npm run db:sql -- sql/custom.sql`
 | `GET` | `/v1/sessions/active` | `null` if none |
 | `POST` | `/v1/sessions` | Starts session; ends any previous active |
 | `POST` | `/v1/sessions/:id/end` | |
-| `POST` | `/v1/sessions/:id/exercises` | Body: `{ name }` |
+| `POST` | `/v1/sessions/:id/exercises` | Body: `{ name, catalogId? }` |
 | `DELETE` | `/v1/exercises/:exerciseId` | Active session |
 | `PATCH` | `/v1/exercises/:exerciseId` | Body: `{ name }` |
 | `POST` | `/v1/exercises/:exerciseId/sets` | |
@@ -76,6 +80,18 @@ In `mobile/.env` (copy from `mobile/.env.example`):
 Restart Metro after changing env. Defaults are defined in `mobile/src/constant.ts`.
 
 Programs on the workout screen may still use **local** `routinesStorage` until you point that flow at `GET/POST /v1/programs`.
+
+## Exercise Catalog & Production Rollout
+
+The global `exercise_catalog` table (`sql/004_exercise_catalog.sql`) stores 1,324 English-only exercises stripped from `hasaneyldrm/exercises-dataset` (`data/exercises.en.json`, ~1.07 MB). Relative media paths (`images/*.jpg`, `videos/*.gif`) are stored in Postgres and resolved at read time using `EXERCISE_MEDIA_BASE_URL`.
+
+1. **On production (Neon):**
+   ```bash
+   npm --prefix backend run db:migrate && npm --prefix backend run db:seed:exercises
+   ```
+   Then **redeploy Render**.
+2. **Media CDN (optional):**
+   Upload `images/` and `videos/` to **Cloudflare R2** and set `EXERCISE_MEDIA_BASE_URL` in Render's env vars (defaults to `https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main`).
 
 ## Later (production-grade)
 

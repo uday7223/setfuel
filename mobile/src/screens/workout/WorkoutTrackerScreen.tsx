@@ -19,15 +19,17 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { ExerciseEntry, PersonalRoutine, SetEntry, UserProfile } from '../../types';
+import type { CatalogExercise, ExerciseEntry, PersonalRoutine, SetEntry, UserProfile } from '../../types';
 import { BASE_URL, USE_LOCAL } from '../../constant';
 import { useAuth } from '../../context/AuthContext';
 import { ProfileModal } from '../../components/profile/ProfileModal';
+import { ExerciseDetailModal } from '../../components/workout/ExerciseDetailModal';
+import { ExercisePickerModal } from '../../components/workout/ExercisePickerModal';
 import { localId } from '../../services/api';
 import { getProfile, PLACEHOLDER_AVATAR } from '../../services/userService';
-import { workoutService } from '../../services';
+import { exerciseCatalogService, workoutService } from '../../services';
 import { AppHeader } from '../../components/ui/AppHeader';
-import { flattenRoutineItems } from '../../data/personalRoutines';
+import { flattenRoutineItems, resolveCatalogIdForName } from '../../data/personalRoutines';
 import {
   loadRoutines,
   resetRoutinesToDefaults,
@@ -269,7 +271,8 @@ export function WorkoutTrackerScreen() {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [exercises, setExercises] = useState<ExerciseEntry[]>([]);
   const [exerciseModalOpen, setExerciseModalOpen] = useState(false);
-  const [newExerciseName, setNewExerciseName] = useState('');
+  const [detailExercise, setDetailExercise] = useState<CatalogExercise | null>(null);
+  const [detailFromPicker, setDetailFromPicker] = useState(false);
   const [routineModal, setRoutineModal] = useState<RoutineModalState | null>(null);
   const [sessionConfirm, setSessionConfirm] = useState<SessionConfirmState | null>(null);
   const [sessionConfirmBusy, setSessionConfirmBusy] = useState(false);
@@ -539,7 +542,7 @@ export function WorkoutTrackerScreen() {
         if (isApiMode) {
           const added: ExerciseEntry[] = [];
           for (const name of names) {
-            added.push(await workoutService.addExercise(name));
+            added.push(await workoutService.addExercise(name, resolveCatalogIdForName(name)));
           }
           setExercises((prev) => {
             const next = [...prev, ...added];
@@ -550,11 +553,15 @@ export function WorkoutTrackerScreen() {
           setExercises((prev) => {
             const next = [
               ...prev,
-              ...names.map((name) => ({
-                id: localId(),
-                name,
-                sets: [{ id: localId(), reps: '10', weightKg: '', done: false }],
-              })),
+              ...names.map((name) => {
+                const catalogId = resolveCatalogIdForName(name);
+                return {
+                  id: localId(),
+                  name,
+                  ...(catalogId ? { catalogId } : {}),
+                  sets: [{ id: localId(), reps: '10', weightKg: '', done: false }],
+                };
+              }),
             ];
             exercisesRef.current = next;
             return next;
@@ -672,47 +679,68 @@ export function WorkoutTrackerScreen() {
   ]);
 
   const openAddExercise = useCallback(() => {
-    setNewExerciseName('');
     setExerciseModalOpen(true);
   }, []);
 
-  const confirmAddExercise = useCallback(async () => {
-    const name = newExerciseName.trim() || 'Exercise';
-    if (isApiMode) {
-      try {
-        const ex = await workoutService.addExercise(name);
-        setExercises((prev) => {
-          const next = [...prev, ex];
-          exercisesRef.current = next;
-          return next;
-        });
-        setExerciseModalOpen(false);
-        await syncManualExerciseToLoadedProgram(ex.name);
-      } catch (e) {
-        const msg = e instanceof Error ? e.message : 'Could not add exercise';
-        if (Platform.OS === 'web') {
-          globalThis.alert?.(msg);
-        } else {
-          Alert.alert('Add exercise', msg);
+  const handleSelectCatalogExercise = useCallback(
+    async ({ name, catalogId }: { name: string; catalogId?: string }) => {
+      const trimmed = name.trim() || 'Exercise';
+      const resolvedId = catalogId ?? resolveCatalogIdForName(trimmed);
+      if (isApiMode) {
+        try {
+          const ex = await workoutService.addExercise(trimmed, resolvedId);
+          setExercises((prev) => {
+            const next = [...prev, ex];
+            exercisesRef.current = next;
+            return next;
+          });
+          await syncManualExerciseToLoadedProgram(ex.name);
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : 'Could not add exercise';
+          if (Platform.OS === 'web') {
+            globalThis.alert?.(msg);
+          } else {
+            Alert.alert('Add exercise', msg);
+          }
         }
+        return;
       }
+      setExercises((prev) => {
+        const next = [
+          ...prev,
+          {
+            id: localId(),
+            name: trimmed,
+            ...(resolvedId ? { catalogId: resolvedId } : {}),
+            sets: [{ id: localId(), reps: '10', weightKg: '', done: false }],
+          },
+        ];
+        exercisesRef.current = next;
+        return next;
+      });
+      await syncManualExerciseToLoadedProgram(trimmed);
+    },
+    [isApiMode, syncManualExerciseToLoadedProgram],
+  );
+
+  const openExerciseGuide = useCallback(async (ex: ExerciseEntry) => {
+    const cid = ex.catalogId ?? resolveCatalogIdForName(ex.name);
+    if (cid) {
+      const item = await exerciseCatalogService.getCatalogExerciseById(cid);
+      if (item) {
+        setDetailFromPicker(false);
+        setDetailExercise(item);
+        return;
+      }
+    }
+    const res = await exerciseCatalogService.searchCatalog({ q: ex.name, limit: 1 });
+    if (res.items[0]) {
+      setDetailFromPicker(false);
+      setDetailExercise(res.items[0]);
       return;
     }
-    setExercises((prev) => {
-      const next = [
-        ...prev,
-        {
-          id: localId(),
-          name,
-          sets: [{ id: localId(), reps: '10', weightKg: '', done: false }],
-        },
-      ];
-      exercisesRef.current = next;
-      return next;
-    });
-    setExerciseModalOpen(false);
-    await syncManualExerciseToLoadedProgram(name);
-  }, [isApiMode, newExerciseName, syncManualExerciseToLoadedProgram]);
+    Alert.alert('No guide found', `Could not find instructions for "${ex.name}" in the exercise catalog.`);
+  }, []);
 
   const updateExerciseName = useCallback(
     (exerciseId: string, name: string) => {
@@ -1330,6 +1358,14 @@ export function WorkoutTrackerScreen() {
                           placeholderTextColor={d.outline}
                         />
                         <Pressable
+                          onPress={() => void openExerciseGuide(ex)}
+                          hitSlop={10}
+                          accessibilityLabel={`View guide for ${ex.name}`}
+                          style={{ marginRight: 8 }}
+                        >
+                          <Ionicons name="information-circle-outline" size={22} color={d.primary} />
+                        </Pressable>
+                        <Pressable
                           onPress={() => openExerciseMenu(ex.id)}
                           hitSlop={12}
                           accessibilityLabel="Exercise options"
@@ -1508,43 +1544,32 @@ export function WorkoutTrackerScreen() {
         </Pressable>
       </Modal>
 
-      <Modal
+      <ExercisePickerModal
         visible={exerciseModalOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setExerciseModalOpen(false)}
-      >
-        <Pressable style={[styles.modalBackdrop, { backgroundColor: 'rgba(10,14,26,0.72)' }]} onPress={() => setExerciseModalOpen(false)}>
-          <Pressable style={[styles.modalCard, { backgroundColor: d.surfaceContainerLowest }]} onPress={(e) => e.stopPropagation()}>
-            <Text style={[styles.modalTitle, { color: d.onSurface }]}>New exercise</Text>
-            <Text style={[styles.inputLabel, { color: d.onSurfaceVariant }]}>Name</Text>
-            <TextInput
-              value={newExerciseName}
-              onChangeText={setNewExerciseName}
-              placeholder="e.g. Back squat"
-              placeholderTextColor={d.outline}
-              style={[styles.modalInput, { color: d.onSurface, borderColor: d.outlineVariant }]}
-              autoFocus
-              returnKeyType="done"
-              onSubmitEditing={() => void confirmAddExercise()}
-            />
-            <View style={styles.modalActions}>
-              <Pressable
-                onPress={() => setExerciseModalOpen(false)}
-                style={[styles.modalGhostBtn, { borderColor: d.outlineGhost15 }]}
-              >
-                <Text style={[styles.modalGhostText, { color: d.primary }]}>Cancel</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => void confirmAddExercise()}
-                style={[styles.modalPrimaryBtn, { backgroundColor: d.primaryContainer }]}
-              >
-                <Text style={styles.modalPrimaryText}>Add</Text>
-              </Pressable>
-            </View>
-          </Pressable>
-        </Pressable>
-      </Modal>
+        onClose={() => setExerciseModalOpen(false)}
+        onSelectExercise={(payload) => void handleSelectCatalogExercise(payload)}
+        onInspectExercise={(item) => {
+          setDetailFromPicker(true);
+          setDetailExercise(item);
+        }}
+      />
+
+      <ExerciseDetailModal
+        exercise={detailExercise}
+        onClose={() => setDetailExercise(null)}
+        onAdd={
+          detailFromPicker
+            ? (item) => {
+                setDetailExercise(null);
+                setExerciseModalOpen(false);
+                void handleSelectCatalogExercise({
+                  name: item.name.replace(/\b\w/g, (c) => c.toUpperCase()),
+                  catalogId: item.id,
+                });
+              }
+            : undefined
+        }
+      />
 
       <Modal
         visible={!!routineModal}

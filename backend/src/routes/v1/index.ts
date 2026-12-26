@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { requireUser } from '../../middleware/requireUser.js';
+import { exerciseCatalogRouter } from './exerciseCatalog.js';
 import { exercisesRouter } from './exercises.js';
 import { historyRouter } from './history.js';
 import { mealsRouter } from './meals.js';
@@ -32,9 +33,15 @@ v1Router.get('/', (_req, res) => {
       'GET|POST /meals',
       'DELETE /meals/:id',
       'GET /meals/daily-summary',
+      'GET /exercise-catalog?q=&bodyPart=&equipment=&limit=&offset=',
+      'GET /exercise-catalog/filters',
+      'GET /exercise-catalog/:id',
     ],
   });
 });
+
+// Public catalog reference data (global, non-user-scoped)
+v1Router.use('/exercise-catalog', exerciseCatalogRouter);
 
 v1Router.use(requireUser);
 v1Router.use('/user', userRouter);

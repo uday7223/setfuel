@@ -1,5 +1,5 @@
 export type SetEntry = { id: string; reps: string; weightKg: string; done: boolean };
-export type ExerciseEntry = { id: string; name: string; sets: SetEntry[] };
+export type ExerciseEntry = { id: string; name: string; catalogId?: string; sets: SetEntry[] };
 
 export type SessionStats = {
   exerciseCount: number;

@@ -167,7 +167,11 @@ sessionsRouter.post('/:id/exercises', async (req, res) => {
   const { id } = req.params;
   const name =
     typeof req.body?.name === 'string' && req.body.name.trim() ? req.body.name.trim() : 'Exercise';
-  log.debug({ userId, sessionId: id, name }, 'Adding exercise to session');
+  const catalogId =
+    typeof req.body?.catalogId === 'string' && req.body.catalogId.trim()
+      ? req.body.catalogId.trim()
+      : undefined;
+  log.debug({ userId, sessionId: id, name, catalogId }, 'Adding exercise to session');
   try {
     const pool = getPool()!;
     const r = await pool.query<{ exercises: unknown }>(
@@ -185,6 +189,7 @@ sessionsRouter.post('/:id/exercises', async (req, res) => {
     const exercise: ExerciseEntry = {
       id: randomUUID(),
       name,
+      ...(catalogId ? { catalogId } : {}),
       sets: [{ id: randomUUID(), reps: '10', weightKg: '', done: false }],
     };
     exercises.push(exercise);

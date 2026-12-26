@@ -124,10 +124,11 @@ export async function endSession(): Promise<WorkoutSession | null> {
 
 /* ── Exercise CRUD (within active session) ─────────────────── */
 
-export async function addExercise(name: string): Promise<ExerciseEntry> {
+export async function addExercise(name: string, catalogId?: string): Promise<ExerciseEntry> {
   const exercise: ExerciseEntry = {
     id: localId(),
     name: name.trim() || 'Exercise',
+    ...(catalogId ? { catalogId } : {}),
     sets: [{ id: localId(), reps: '10', weightKg: '', done: false }],
   };
   if (USE_LOCAL && _activeSession) {
@@ -141,7 +142,10 @@ export async function addExercise(name: string): Promise<ExerciseEntry> {
     }
     return apiFetch<ExerciseEntry>(`/sessions/${active.id}/exercises`, {
       method: 'POST',
-      body: { name: exercise.name },
+      body: {
+        name: exercise.name,
+        ...(catalogId ? { catalogId } : {}),
+      },
     });
   }
   return exercise;

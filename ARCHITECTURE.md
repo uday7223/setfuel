@@ -109,7 +109,8 @@ Async service layer that **wraps all data operations**. Currently backed by loca
 |------|----------------|
 | `api.ts` | Base fetch client (`apiFetch`), auth token management, `USE_LOCAL` flag, `localId()` helper |
 | `mealService.ts` | `getMeals()`, `addMeal()`, `removeMeal()`, `getDailySummary()`, `DAILY_GOAL_KCAL` |
-| `workoutService.ts` | `getPrograms()`, `startSession()`, `endSession()`, `addExercise()`, `addSet()`, `updateSet()`, `toggleSetDone()` |
+| `workoutService.ts` | `getPrograms()`, `startSession()`, `endSession()`, `addExercise(name, catalogId?)`, `addSet()`, `updateSet()`, `toggleSetDone()` |
+| `exerciseCatalogService.ts` | `searchCatalog()`, `getCatalogFilters()`, `getCatalogExerciseById()` — API-first with AsyncStorage cache + `exercisesCatalogFallback.json` offline fallback |
 | `userService.ts` | `getProfile()`, `getDashboardSummary()`, `PLACEHOLDER_AVATAR` |
 | `routinesStorage.ts` | `loadRoutines()`, `saveRoutines()`, `resetRoutinesToDefaults()` — AsyncStorage-backed program list |
 | `index.ts` | Barrel re-export |
@@ -159,7 +160,15 @@ Async service layer that **wraps all data operations**. Currently backed by loca
 
 | File | Role |
 |------|------|
-| `src/data/personalRoutines.ts` | `PERSONAL_ROUTINES`, re-exports `PersonalRoutine` / `RoutineBlock` from `types/`, helper `flattenRoutineItems` |
+| `src/data/personalRoutines.ts` | Refreshed 6-day split (`PERSONAL_ROUTINES`: Chest, Back, Shoulders, Arms, Legs, Core), `ROUTINE_CATALOG_IDS`, `resolveCatalogIdForName()`, `flattenRoutineItems()` |
+| `src/data/exercisesCatalogFallback.json` | Curated 47-exercise English-only fallback (`50.4 KB`) used when `USE_LOCAL=true` or offline |
+
+## Workout components (`src/components/workout/`)
+
+| File | Role |
+|------|------|
+| `ExercisePickerModal.tsx` | Searchable catalog picker with body-part filter chips, `expo-image` thumbnails, info button, and custom-exercise fallback |
+| `ExerciseDetailModal.tsx` | Animated GIF (`expo-image`), muscle/equipment chips, English step-by-step instructions, and attribution |
 
 **New users** get an empty program list; the Workout screen offers **Add program** and optional **Use sample programs** (loads this file via `resetRoutinesToDefaults()`). Edits persist in AsyncStorage. When the backend arrives, replace `routinesStorage` with API sync.
 

@@ -10,7 +10,37 @@ export type SetEntry = {
 export type ExerciseEntry = {
   id: string;
   name: string;
+  /** Optional link to the global `exercise_catalog` record. */
+  catalogId?: string;
   sets: SetEntry[];
+};
+
+/** Global exercise catalog record (from API or local fallback). */
+export type CatalogExercise = {
+  id: string;
+  name: string;
+  category: string;
+  bodyPart: string;
+  equipment: string;
+  target: string;
+  muscleGroup: string;
+  secondaryMuscles: string[];
+  instructions: string[];
+  thumbnailUrl: string | null;
+  gifUrl: string | null;
+  attribution?: string;
+};
+
+export type CatalogSearchResponse = {
+  items: CatalogExercise[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
+export type CatalogFilters = {
+  bodyParts: string[];
+  equipment: string[];
 };
 
 /** A full workout session (active or completed). */
