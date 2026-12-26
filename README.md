@@ -169,6 +169,26 @@ setfuel/
 | **2** | **Workout**: start session, add exercises (modal), log sets (reps / kg), remove sets/exercises · **Diet**: log meal / quick-add modal, live calorie total, remove meal · **`TextField`** UI primitive |
 | **3** | **Personal programs** in `mobile/src/data/personalRoutines.ts` (chest Mon, chest 2.0, back Wed, shoulders Thu, arms, legs Sat) — cards on Workout tab, detail modal, **Add all to session** |
 | **4** | **EAS preview APK** — `eas.json` + `build:android:preview` for standalone install (no laptop / no Expo Go at the gym) |
+| **5** | **Stale workout auto-complete** — backend lazy auto-close (`6h` threshold, `2h` capped duration) + mobile elapsed-duration badge and auto-complete alert |
+| **6** | **Exercise Catalog & GIF guide** — 1,324 English-only exercises from `hasaneyldrm/exercises-dataset` in Postgres (`exercise_catalog`), `/v1/exercise-catalog*` API, curated offline fallback (`47` exercises), `expo-image` picker/detail modals with GIFs + instructions, and refreshed catalog-linked 6-day split in `personalRoutines.ts` |
+
+## Exercise Catalog & Next-Build Checklist
+
+Don't forget these steps when deploying or building next:
+
+1. **Production database (Neon) & Render backend**
+   ```bash
+   npm --prefix backend run db:migrate && npm --prefix backend run db:seed:exercises
+   ```
+   Then **redeploy Render** so the `/v1/exercise-catalog*` routes and `catalogId` support are live.
+2. **Media hosting (optional, recommended for production)**
+   - Upload `images/` and `videos/` from `hasaneyldrm/exercises-dataset` to **Cloudflare R2** (or S3/Supabase Storage).
+   - Set `EXERCISE_MEDIA_BASE_URL` in Render's env vars (defaults to GitHub raw otherwise).
+   - *Licensing note:* `hasaneyldrm/exercises-dataset` JSON/text is MIT, while `images/` and `videos/` are excluded (`© Gym visual` — see the dataset's `NOTICE.md`). Fine for personal/private use; verify rights before any public Play Store release.
+3. **Mobile app — load the refreshed 6-day split**
+   - In the Workout tab, tap **Use sample programs instead** (or reset programs) to load the refreshed **Chest, Back, Shoulders, Arms, Legs, Core** split linked to real catalog IDs.
+4. **Native rebuild required outside Expo Go**
+   - Installing `expo-image` adds a native module, so **rebuild your dev client / EAS APK** (`npx expo run:android` or `npm run build:android:preview`) before running outside Expo Go.
 
 ## Key decisions
 
